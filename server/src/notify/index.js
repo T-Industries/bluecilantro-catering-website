@@ -190,7 +190,8 @@ const STATUS_MESSAGES = {
   },
 }
 
-// Tells the customer when an admin confirms/cancels/completes their order.
+// Tells the customer when an admin confirms/cancels/completes their order
+// (and the restaurant too when the order is cancelled).
 export async function notifyStatusChange(order, restaurant) {
   const msg = STATUS_MESSAGES[order.status]
   if (!msg) return []
@@ -212,8 +213,33 @@ export async function notifyStatusChange(order, restaurant) {
       body: `BlueCilantro Catering: Order #${order.orderNumber} with ${restaurant.name} ${msg.line} ${trackLink}`,
     }),
   ]
-  const results = (await Promise.allSettled(jobs)).map((r) =>
-    r.status === 'fulfilled' ? { recipient: 'customer', ...r.value } : { recipient: 'customer', ok: false, error: String(r.reason) },
+  const recipientsOf = ['customer', 'customer']
+
+  // Cancellations also go to the restaurant, so everyone sharing the inbox knows the event is off.
+  if (order.status === 'cancelled') {
+    const to = recipients(restaurant)
+    const adminEmails = [...new Set([to.email, to.opsEmail].filter(Boolean))]
+    const adminLink = `${appUrl()}/admin/orders/${order.id}`
+    jobs.push(
+      sendEmail({
+        to: adminEmails,
+        subject: `Cancelled: catering order #${order.orderNumber} — ${formatEventDate(order)}`,
+        text: `Catering order #${order.orderNumber} for ${restaurant.name} has been cancelled. The customer has been notified.\n\n${orderText(order, restaurant)}\n\nView in admin: ${adminLink}`,
+        html: orderHtml(order, restaurant, {
+          heading: `Order #${order.orderNumber} cancelled`,
+          intro: `This catering order for <strong>${esc(restaurant.name)}</strong> has been cancelled. The customer has been notified.`,
+          cta: { href: adminLink, label: 'Open in Admin' },
+        }),
+        replyTo: order.customerEmail,
+      }),
+    )
+    recipientsOf.push('restaurant')
+  }
+
+  const results = (await Promise.allSettled(jobs)).map((r, i) =>
+    r.status === 'fulfilled'
+      ? { recipient: recipientsOf[i], ...r.value }
+      : { recipient: recipientsOf[i], ok: false, error: String(r.reason) },
   )
   await appendLog(order.id, `status_${order.status}`, results).catch((e) => console.error('Failed to save notification log', e))
   return results

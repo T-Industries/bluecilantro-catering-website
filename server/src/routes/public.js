@@ -3,7 +3,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { describeSelection, lineTotal, orderTotals, unitPrice, validateSelection } from '../../../shared/pricing.js'
 import { prisma, publicRestaurant, serializeItem, serializeOrder } from '../db.js'
-import { notifyNewOrder } from '../notify/index.js'
+import { notifyNewOrder, sendContactMessage } from '../notify/index.js'
 import { eventInstant } from '../time.js'
 import { EMAIL_ERROR, PHONE_ERROR, isValidEmail, normalizePhone } from '../../../shared/validation.js'
 
@@ -224,4 +224,41 @@ publicRouter.get('/orders/:orderNumber', async (req, res) => {
     detailsHidden: !verified,
     restaurant: { name: restaurant.name, slug: restaurant.slug, logoUrl: restaurant.logoUrl, contactPhone: restaurant.contactPhone, contactEmail: restaurant.contactEmail, pricingNote: restaurant.pricingNote },
   })
+})
+
+// --- Contact form ------------------------------------------------------------
+
+const contactSchema = z.object({
+  name: z.string().trim().min(2, 'Please enter your name').max(120),
+  email: z.string().trim().refine(isValidEmail, EMAIL_ERROR),
+  phone: z
+    .string()
+    .trim()
+    .max(30)
+    .optional()
+    .or(z.literal(''))
+    .refine((v) => !v || normalizePhone(v), PHONE_ERROR),
+  subject: z.string().trim().min(2, 'Please enter a subject').max(150),
+  message: z.string().trim().min(5, 'Please enter a message').max(5000),
+  website: z.string().optional(), // hidden "honeypot" field: real visitors leave it empty
+})
+
+publicRouter.post('/contact', async (req, res) => {
+  if (rateLimited(`contact:${req.ip}`, 5)) {
+    return res.status(429).json({ error: 'Too many messages sent. Please try again later or email us directly.' })
+  }
+  const parsed = contactSchema.safeParse(req.body)
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message })
+  const data = parsed.data
+  if (data.website) return res.json({ ok: true }) // bot: pretend it worked, send nothing
+
+  const result = await sendContactMessage({
+    ...data,
+    email: data.email.toLowerCase(),
+    phone: data.phone ? normalizePhone(data.phone).display : '',
+  })
+  if (!result.ok) {
+    return res.status(502).json({ error: 'Sorry, your message could not be sent. Please email catering@bluecilantro.ca directly.' })
+  }
+  res.json({ ok: true })
 })

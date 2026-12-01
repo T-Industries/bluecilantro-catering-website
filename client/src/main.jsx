@@ -10,6 +10,7 @@ import Layout from './components/Layout.jsx'
 import { CartProvider } from './context/CartContext.jsx'
 import Checkout from './pages/Checkout.jsx'
 import Home from './pages/Home.jsx'
+import Contact from './pages/Contact.jsx'
 import OrderStatus, { TrackForm } from './pages/OrderStatus.jsx'
 import Restaurant from './pages/Restaurant.jsx'
 import './index.css'
@@ -37,6 +38,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
               <Route path="checkout" element={<Checkout />} />
               <Route path="order/:orderNumber" element={<OrderStatus />} />
               <Route path="track" element={<TrackForm />} />
+              <Route path="contact" element={<Contact />} />
               <Route path="*" element={<NotFound />} />
             </Route>
             <Route path="admin/login" element={<AdminLogin />} />

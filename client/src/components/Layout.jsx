@@ -22,11 +22,25 @@ function CartButton() {
   )
 }
 
+// Scrolls to the "Our partners" restaurant list on the home page.
+function scrollToRestaurants() {
+  document.getElementById('restaurants')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 export default function Layout() {
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
   useEffect(() => {
+    if (hash) {
+      // Wait a frame so the page has rendered before jumping to the section.
+      const id = requestAnimationFrame(() => {
+        const el = document.getElementById(hash.slice(1))
+        if (el) el.scrollIntoView({ block: 'start' })
+        else window.scrollTo(0, 0)
+      })
+      return () => cancelAnimationFrame(id)
+    }
     window.scrollTo(0, 0)
-  }, [pathname])
+  }, [pathname, hash])
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -36,11 +50,27 @@ export default function Layout() {
             <img src="/images/bluecilantro-catering-logo.png" alt="BlueCilantro Catering" className="h-16 w-auto sm:h-24" />
           </Link>
           <nav className="flex items-center gap-1 sm:gap-2">
-            <NavLink to="/" end className={({ isActive }) => `btn-ghost hidden sm:inline-flex ${isActive ? 'text-brand-700' : ''}`}>
+            <NavLink
+              to="/#restaurants"
+              end
+              onClick={(e) => {
+                // Already on the home page: just scroll (the URL may not change, so the effect wouldn't run).
+                if (pathname === '/') {
+                  e.preventDefault()
+                  window.history.replaceState(null, '', '/#restaurants')
+                  scrollToRestaurants()
+                }
+              }}
+              className={({ isActive }) => `btn-ghost hidden sm:inline-flex ${isActive ? 'text-brand-700' : ''}`}
+            >
               Restaurants
             </NavLink>
             <NavLink to="/track" className={({ isActive }) => `btn-ghost px-3 ${isActive ? 'text-brand-700' : ''}`}>
               Track order
+            </NavLink>
+            <NavLink to="/contact" className={({ isActive }) => `btn-ghost px-3 ${isActive ? 'text-brand-700' : ''}`}>
+              <span className="sm:hidden">Contact</span>
+              <span className="hidden sm:inline">Contact Us</span>
             </NavLink>
             <CartButton />
           </nav>
@@ -74,7 +104,7 @@ export default function Layout() {
             <h3 className="text-sm font-semibold uppercase tracking-wider text-white">Help</h3>
             <ul className="mt-3 space-y-2 text-sm">
               <li><Link className="hover:text-white" to="/track">Track an order</Link></li>
-              <li><Link className="hover:text-white" to="/admin">Restaurant admin</Link></li>
+              <li><Link className="hover:text-white" to="/contact">Contact us</Link></li>
             </ul>
           </div>
         </div>

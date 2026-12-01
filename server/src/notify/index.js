@@ -248,3 +248,42 @@ export async function notifyStatusChange(order, restaurant) {
   await appendLog(order.id, `status_${order.status}`, results).catch((e) => console.error('Failed to save notification log', e))
   return results
 }
+
+// Message from the website's Contact Us form → the catering inbox.
+export async function sendContactMessage({ name, email, phone, subject, message }) {
+  const to = process.env.CONTACT_EMAIL || 'catering@bluecilantro.ca'
+  const row = (label, value) =>
+    `<tr><td style="color:#666;padding:6px 0;width:110px;vertical-align:top">${label}</td><td style="padding:6px 0">${value}</td></tr>`
+  const html = `<!doctype html><html><body style="margin:0;background:#f4f6f8;font-family:Arial,Helvetica,sans-serif;color:#222">
+  <div style="max-width:640px;margin:0 auto;padding:24px">
+    <div style="background:${BRAND_BLUE};color:#fff;padding:20px 24px;border-radius:12px 12px 0 0">
+      <div style="font-size:13px;letter-spacing:2px;text-transform:uppercase;opacity:.85">BlueCilantro Catering</div>
+      <div style="font-size:22px;font-weight:bold;margin-top:4px">New message from the website</div>
+    </div>
+    <div style="background:#fff;padding:24px;border-radius:0 0 12px 12px">
+      <div style="font-weight:bold;color:${BRAND_BLUE};margin-bottom:4px">Contact details</div>
+      <table style="width:100%;border-collapse:collapse;font-size:14px">
+        ${row('Name', esc(name))}
+        ${row('Email', `<a href="mailto:${esc(email)}" style="color:${BRAND_BLUE}">${esc(email)}</a>`)}
+        ${phone ? row('Phone', `<a href="tel:${esc(phone.replace(/[^\d+]/g, ''))}" style="color:${BRAND_BLUE}">${esc(phone)}</a>`) : ''}
+        ${row('Subject', `<strong>${esc(subject)}</strong>`)}
+      </table>
+      <div style="font-weight:bold;color:${BRAND_BLUE};margin:20px 0 8px">Message</div>
+      <div style="background:#f4f8f2;border-left:4px solid ${BRAND_GREEN};padding:14px 18px;font-size:14px;line-height:1.6;white-space:pre-wrap">${esc(message)}</div>
+      <p style="font-size:12px;color:#777;margin-top:20px">Reply to this email to answer ${esc(name)} directly. Sent from the Contact Us page on bluecilantro24.ca.</p>
+    </div>
+  </div></body></html>`
+  const text = [
+    'New message from the BlueCilantro Catering website',
+    '',
+    'CONTACT DETAILS',
+    `Name: ${name}`,
+    `Email: ${email}`,
+    ...(phone ? [`Phone: ${phone}`] : []),
+    `Subject: ${subject}`,
+    '',
+    'MESSAGE',
+    message,
+  ].join('\n')
+  return sendEmail({ to, subject: `Website message: ${subject}`, text, html, replyTo: email })
+}

@@ -286,6 +286,27 @@ adminRouter.patch(
   }),
 )
 
+// Deletes a restaurant with its menu. Restaurants that have orders can't be deleted,
+// so order history is never lost — hide them instead.
+adminRouter.delete(
+  '/restaurants/:id',
+  requireSuper,
+  h(async (req, res) => {
+    const r = await prisma.restaurant.findUnique({
+      where: { id: req.params.id },
+      include: { _count: { select: { orders: true } } },
+    })
+    if (!r) return res.status(404).json({ error: 'Not found' })
+    if (r._count.orders > 0) {
+      return res.status(400).json({
+        error: `${r.name} has ${r._count.orders} order${r._count.orders === 1 ? '' : 's'}, so it can't be deleted. Untick "Visible on website" in Settings to hide it instead.`,
+      })
+    }
+    await prisma.restaurant.delete({ where: { id: r.id } })
+    res.status(204).end()
+  }),
+)
+
 // --- Menu categories -------------------------------------------------------------
 
 const categorySchema = z.object({

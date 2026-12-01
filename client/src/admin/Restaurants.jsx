@@ -11,6 +11,8 @@ export function RestaurantList() {
   const [list, setList] = useState(null)
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
+  const [deleting, setDeleting] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
 
   useEffect(() => {
     api('/admin/restaurants').then(setList).catch((e) => setError(e.message))
@@ -33,26 +35,71 @@ export function RestaurantList() {
           </button>
         )}
       </div>
+      {deleteError && (
+        <div className="mt-6">
+          <ErrorBox>{deleteError}</ErrorBox>
+        </div>
+      )}
       {!list.length && <div className="card mt-6 p-10 text-center text-slate-500">No restaurant is linked to your account.</div>}
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         {list.map((r) => (
-          <Link key={r.id} to={`/admin/restaurants/${r.id}`} className="card flex items-center gap-4 p-4 transition hover:shadow-lift">
-            <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-xl bg-white p-2 ring-1 ring-slate-200">
-              {r.logoUrl && <img src={r.logoUrl} alt="" className="max-h-full max-w-full object-contain" />}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-bold">{r.name}</p>
-              <p className="truncate text-sm text-slate-500">/{r.slug}</p>
-              <div className="mt-1 flex gap-2">
-                {!r.active && <Badge tone="slate">Hidden</Badge>}
-                {r._count.orders > 0 && <Badge tone="blue">{r._count.orders} new orders</Badge>}
-                {!r.notifyEmail && !r.notifyPhone && <Badge tone="amber">No notification contact</Badge>}
+          <div key={r.id} className="card flex flex-col p-4 transition hover:shadow-lift">
+            <Link to={`/admin/restaurants/${r.id}`} className="flex items-center gap-4">
+              <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-xl bg-white p-2 ring-1 ring-slate-200">
+                {r.logoUrl && <img src={r.logoUrl} alt="" className="max-h-full max-w-full object-contain" />}
               </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-bold">{r.name}</p>
+                <p className="truncate text-sm text-slate-500">/{r.slug}</p>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  {!r.active && <Badge tone="slate">Hidden</Badge>}
+                  {r._count.orders > 0 && <Badge tone="blue">{r._count.orders} new orders</Badge>}
+                  {!r.notifyEmail && !r.notifyPhone && <Badge tone="amber">No notification contact</Badge>}
+                </div>
+              </div>
+            </Link>
+            <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+              <Link to={`/admin/restaurants/${r.id}`} className="btn-outline px-3 py-1.5 text-sm">
+                Edit menu
+              </Link>
+              <Link to={`/admin/restaurants/${r.id}?tab=settings`} className="btn-outline px-3 py-1.5 text-sm">
+                Edit details
+              </Link>
+              {user.role === 'super' && (
+                <button
+                  type="button"
+                  className="btn-ghost ml-auto px-3 py-1.5 text-sm text-red-600 hover:bg-red-50"
+                  onClick={() => {
+                    setDeleteError('')
+                    setDeleting(r)
+                  }}
+                >
+                  Delete
+                </button>
+              )}
             </div>
-          </Link>
+          </div>
         ))}
       </div>
       <NewRestaurantModal open={creating} onClose={() => setCreating(false)} />
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title={`Delete “${deleting?.name}”?`}
+        message="This permanently deletes the restaurant and its whole menu. It can't be undone. Restaurants that already have orders can't be deleted — hide them instead."
+        confirmLabel="Delete restaurant"
+        tone="danger"
+        onCancel={() => setDeleting(null)}
+        onConfirm={async () => {
+          const r = deleting
+          setDeleting(null)
+          try {
+            await api(`/admin/restaurants/${r.id}`, { method: 'DELETE' })
+            setList((l) => l.filter((x) => x.id !== r.id))
+          } catch (e) {
+            setDeleteError(e.message)
+          }
+        }}
+      />
     </div>
   )
 }

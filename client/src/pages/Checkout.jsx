@@ -35,7 +35,8 @@ export default function Checkout() {
   const { restaurant, lines } = cart
 
   const [form, setForm] = useState(() => ({
-    customerName: '',
+    firstName: '',
+    lastName: '',
     customerEmail: '',
     customerPhone: '',
     company: '',
@@ -69,7 +70,8 @@ export default function Checkout() {
 
   const validate = () => {
     const e = {}
-    if (form.customerName.trim().length < 2) e.customerName = 'Please enter your full name'
+    if (!form.firstName.trim()) e.firstName = 'Please enter your first name'
+    if (!form.lastName.trim()) e.lastName = 'Please enter your last name'
     if (!isValidEmail(form.customerEmail)) e.customerEmail = EMAIL_ERROR
     if (!normalizePhone(form.customerPhone)) e.customerPhone = PHONE_ERROR
     if (form.fulfillmentType === 'delivery' && form.address.trim().length < 5) e.address = 'Please enter the delivery address'
@@ -89,11 +91,13 @@ export default function Checkout() {
     setError('')
     if (!validate() || lineErrors.length) return
     setSubmitting(true)
+    const { firstName, lastName, ...rest } = form
     try {
       const res = await api('/orders', {
         method: 'POST',
         body: {
-          ...form,
+          ...rest,
+          customerName: `${firstName.trim()} ${lastName.trim()}`,
           restaurantId: restaurant.id,
           guestCount: Number(form.guestCount),
           items: lines.map((l) => ({
@@ -125,11 +129,11 @@ export default function Checkout() {
           <section className="card p-6">
             <h2 className="text-lg font-bold">Your details</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <Field label="Full name" id="name" error={fieldErrors.customerName}>
-                <input id="name" className="input" autoComplete="name" value={form.customerName} onChange={set('customerName')} />
+              <Field label="First name" id="firstName" error={fieldErrors.firstName}>
+                <input id="firstName" className="input" autoComplete="given-name" maxLength={60} value={form.firstName} onChange={set('firstName')} />
               </Field>
-              <Field label="Company" id="company" optional>
-                <input id="company" className="input" autoComplete="organization" value={form.company} onChange={set('company')} />
+              <Field label="Last name" id="lastName" error={fieldErrors.lastName}>
+                <input id="lastName" className="input" autoComplete="family-name" maxLength={60} value={form.lastName} onChange={set('lastName')} />
               </Field>
               <Field label="Email" id="email" error={fieldErrors.customerEmail}>
                 <input
@@ -169,6 +173,9 @@ export default function Checkout() {
                     else setFieldErrors((f) => ({ ...f, customerPhone: PHONE_ERROR }))
                   }}
                 />
+              </Field>
+              <Field label="Company" id="company" optional>
+                <input id="company" className="input" autoComplete="organization" value={form.company} onChange={set('company')} />
               </Field>
             </div>
             <p className="mt-3 text-xs text-slate-500">We’ll send your order confirmation and updates by email and SMS.</p>

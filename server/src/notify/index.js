@@ -44,7 +44,8 @@ function orderText(order, restaurant) {
     `Guests: ${order.guestCount}`,
     `${order.fulfillmentType === 'delivery' ? `Delivery to: ${order.address}` : 'Pickup'}`,
     '',
-    `Customer: ${order.customerName}${order.company ? ` (${order.company})` : ''}`,
+    'CUSTOMER DETAILS',
+    `Name: ${order.customerName}`,
     `Email: ${order.customerEmail}`,
     `Phone: ${order.customerPhone}`,
     '',
@@ -97,7 +98,10 @@ function orderHtml(order, restaurant, { heading, intro, cta }) {
         <tr><td style="color:#666;padding:3px 0">Event</td><td>${esc(formatEventDate(order))}</td></tr>
         <tr><td style="color:#666;padding:3px 0">Guests</td><td>${esc(order.guestCount)}</td></tr>
         <tr><td style="color:#666;padding:3px 0">${order.fulfillmentType === 'delivery' ? 'Delivery to' : 'Fulfillment'}</td><td>${esc(order.fulfillmentType === 'delivery' ? order.address : 'Pickup')}</td></tr>
-        <tr><td style="color:#666;padding:3px 0">Customer</td><td>${esc(order.customerName)}${order.company ? ` · ${esc(order.company)}` : ''}<br>${esc(order.customerEmail)} · ${esc(order.customerPhone)}</td></tr>
+        <tr><td colspan="2" style="padding:14px 0 4px;font-weight:bold;color:${BRAND_BLUE};border-top:1px solid #eee">Customer details</td></tr>
+        <tr><td style="color:#666;padding:3px 0">Name</td><td>${esc(order.customerName)}</td></tr>
+        <tr><td style="color:#666;padding:3px 0">Email</td><td><a href="mailto:${esc(order.customerEmail)}" style="color:${BRAND_BLUE}">${esc(order.customerEmail)}</a></td></tr>
+        <tr><td style="color:#666;padding:3px 0">Phone</td><td><a href="tel:${esc(order.customerPhone.replace(/[^\d+]/g, ''))}" style="color:${BRAND_BLUE}">${esc(order.customerPhone)}</a></td></tr>
       </table>
       <table style="width:100%;border-collapse:collapse;font-size:14px">${itemRows}</table>
       <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:12px">${totals}</table>
@@ -157,7 +161,7 @@ export async function notifyNewOrder(order, restaurant) {
       text: `Hi ${order.customerName},\n\nThank you! We've received your catering order. ${restaurant.name} will review it and contact you to confirm details and payment.\n\n${text}\n\nTrack your order: ${trackLink}`,
       html: orderHtml(order, restaurant, {
         heading: 'Thank you for your order!',
-        intro: `Hi ${esc(order.customerName)}, we've received your catering order. <strong>${esc(restaurant.name)}</strong> will review it and contact you to confirm the details and payment. No payment has been taken yet.`,
+        intro: `Hi ${esc(order.customerName)},<br><br>We've received your catering order. <strong>${esc(restaurant.name)}</strong> will review it and contact you to confirm the details and payment. No payment has been taken yet.`,
         cta: { href: trackLink, label: 'View your order' },
       }),
       replyTo: restaurant.contactEmail || undefined,
@@ -203,7 +207,7 @@ export async function notifyStatusChange(order, restaurant) {
       text: `Hi ${order.customerName},\n\nYour catering order #${order.orderNumber} with ${restaurant.name} ${msg.line}\n\n${orderText(order, restaurant)}\n\n${trackLink}`,
       html: orderHtml(order, restaurant, {
         heading: msg.heading,
-        intro: `Hi ${esc(order.customerName)}, your catering order with <strong>${esc(restaurant.name)}</strong> ${esc(msg.line)}`,
+        intro: `Hi ${esc(order.customerName)},<br><br>Your catering order with <strong>${esc(restaurant.name)}</strong> ${esc(msg.line)}`,
         cta: { href: trackLink, label: 'View your order' },
       }),
       replyTo: restaurant.contactEmail || undefined,

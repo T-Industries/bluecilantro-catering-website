@@ -165,12 +165,6 @@ export default function OrderStatus() {
               <span className="font-semibold">Notes:</span> {order.notes}
             </p>
           )}
-          {order.restaurant.contactPhone && (
-            <p className="mt-6 text-sm text-slate-600">
-              Questions? Contact {order.restaurant.name} at <strong>{order.restaurant.contactPhone}</strong>
-              {order.restaurant.contactEmail && <> or {order.restaurant.contactEmail}</>}.
-            </p>
-          )}
         </div>
       </div>
       <div className="mt-8 text-center">

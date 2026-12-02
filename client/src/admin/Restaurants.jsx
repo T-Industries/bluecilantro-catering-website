@@ -146,7 +146,7 @@ function RestaurantSummary({ r, archived }) {
         <div className="mt-1 flex flex-wrap gap-2">
           {archived ? <Badge tone="red">Deleted</Badge> : !r.active && <Badge tone="slate">Hidden</Badge>}
           {!archived && r._count?.orders > 0 && <Badge tone="blue">{r._count.orders} new orders</Badge>}
-          {!archived && !r.notifyEmail && !r.notifyPhone && <Badge tone="amber">No notification contact</Badge>}
+          {!archived && !r.notifyEmail && <Badge tone="amber">No notification contact</Badge>}
         </div>
       </div>
     </>
@@ -508,9 +508,8 @@ const SETTINGS_FIELDS = [
   { k: 'description', label: 'Description', textarea: true, wide: true },
   { k: 'logoUrl', label: 'Logo URL' },
   { k: 'heroUrl', label: 'Card / banner image URL' },
-  { section: 'Order notifications', help: 'Who receives an email and SMS for every new order. Separate several emails with commas.' },
+  { section: 'Order notifications', help: 'Who receives an email for every new order. Separate several emails with commas.' },
   { k: 'notifyEmail', label: 'Notification email(s)' },
-  { k: 'notifyPhone', label: 'Notification mobile (SMS)' },
   { section: 'Public contact' },
   { k: 'contactName', label: 'Contact name' },
   { k: 'contactPhone', label: 'Contact phone' },

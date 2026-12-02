@@ -1,3 +1,4 @@
+// NOT USED: SMS is out of scope for now (notifications are email only). Kept so it can be switched back on later.
 // SMS via Twilio REST API. Without credentials, messages are printed to the console (local dev).
 
 // Normalizes "(780) 512-1180" → "+17805121180". Returns null when it can't be a valid number.

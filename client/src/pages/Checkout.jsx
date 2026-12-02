@@ -151,7 +151,7 @@ export default function Checkout() {
                   onBlur={() => form.customerEmail && !isValidEmail(form.customerEmail) && setFieldErrors((f) => ({ ...f, customerEmail: EMAIL_ERROR }))}
                 />
               </Field>
-              <Field label="Mobile phone" id="phone" error={fieldErrors.customerPhone}>
+              <Field label="Phone" id="phone" error={fieldErrors.customerPhone}>
                 <input
                   id="phone"
                   type="tel"
@@ -178,7 +178,7 @@ export default function Checkout() {
                 <input id="company" className="input" autoComplete="organization" value={form.company} onChange={set('company')} />
               </Field>
             </div>
-            <p className="mt-3 text-xs text-slate-500">We’ll send your order confirmation and updates by email and SMS.</p>
+            <p className="mt-3 text-xs text-slate-500">We’ll send your order confirmation and updates by email.</p>
           </section>
 
           <section className="card p-6">

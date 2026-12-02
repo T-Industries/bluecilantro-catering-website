@@ -26,7 +26,7 @@ export function TrackForm({ initialNumber = '', error }) {
   return (
     <div className="mx-auto max-w-md px-4 py-16">
       <h1 className="font-display text-3xl">Track your order</h1>
-      <p className="mt-2 text-slate-600">Enter the order number from your confirmation email or SMS.</p>
+      <p className="mt-2 text-slate-600">Enter the order number from your confirmation email.</p>
       <form
         className="card mt-6 space-y-4 p-6"
         onSubmit={(e) => {
@@ -78,8 +78,7 @@ export default function OrderStatus() {
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/20 text-2xl">✓</div>
           <h1 className="mt-4 font-display text-3xl sm:text-4xl">Thank you, {order.customerName.split(' ')[0]}!</h1>
           <p className="mt-2 text-cilantro-50">
-            Your catering order has been sent to {order.restaurant.name}. A confirmation has been sent to <strong>{order.customerEmail}</strong> and by SMS to{' '}
-            <strong>{order.customerPhone}</strong>.
+            Your catering order has been sent to {order.restaurant.name}. A confirmation has been sent to <strong>{order.customerEmail}</strong>.
           </p>
         </div>
       )}

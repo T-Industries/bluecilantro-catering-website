@@ -1,7 +1,7 @@
 import { formatMoney } from '../../../shared/pricing.js'
 import { prisma } from '../db.js'
 import { sendEmail } from './email.js'
-import { sendSms } from './sms.js'
+// SMS (./sms.js, Twilio) is not in scope: customers and restaurants are notified by email only.
 import { formatEventDate } from '../time.js'
 
 const BRAND_BLUE = '#1d4f91'
@@ -116,7 +116,6 @@ function orderHtml(order, restaurant, { heading, intro, cta }) {
 function recipients(restaurant) {
   return {
     email: restaurant.notifyEmail || process.env.OPS_NOTIFY_EMAIL || '',
-    phone: restaurant.notifyPhone || process.env.OPS_NOTIFY_PHONE || '',
     opsEmail: process.env.OPS_NOTIFY_EMAIL || '',
   }
 }
@@ -131,7 +130,7 @@ async function appendLog(orderId, event, results) {
   await prisma.order.update({ where: { id: orderId }, data: { notificationLog: JSON.stringify(log) } })
 }
 
-// Sends admin + customer email/SMS for a new order. Never throws; results are logged on the order.
+// Emails the restaurant and the customer about a new order. Never throws; results are logged on the order.
 export async function notifyNewOrder(order, restaurant) {
   const to = recipients(restaurant)
   const adminLink = `${appUrl()}/admin/orders/${order.id}`
@@ -151,10 +150,6 @@ export async function notifyNewOrder(order, restaurant) {
       }),
       replyTo: order.customerEmail,
     }),
-    sendSms({
-      to: to.phone,
-      body: `BlueCilantro: New catering order #${order.orderNumber} for ${restaurant.name} — ${order.customerName}, ${order.guestCount} guests, ${formatEventDate(order)}. Est. ${formatMoney(order.total)}. ${adminLink}`,
-    }),
     sendEmail({
       to: order.customerEmail,
       subject: `We received your catering order #${order.orderNumber}`,
@@ -166,18 +161,12 @@ export async function notifyNewOrder(order, restaurant) {
       }),
       replyTo: restaurant.contactEmail || undefined,
     }),
-    sendSms({
-      to: order.customerPhone,
-      body: `BlueCilantro Catering: Thanks ${order.customerName.split(' ')[0]}! Order #${order.orderNumber} with ${restaurant.name} for ${formatEventDate(order)} was received. We'll contact you to confirm. ${trackLink}`,
-    }),
   ]
   const results = (await Promise.allSettled(jobs)).map((r) =>
     r.status === 'fulfilled' ? r.value : { ok: false, error: String(r.reason) },
   )
   results[0].recipient = 'restaurant'
-  results[1].recipient = 'restaurant'
-  results[2].recipient = 'customer'
-  results[3].recipient = 'customer'
+  results[1].recipient = 'customer'
   await appendLog(order.id, 'order_placed', results).catch((e) => console.error('Failed to save notification log', e))
   return results
 }
@@ -212,12 +201,8 @@ export async function notifyStatusChange(order, restaurant) {
       }),
       replyTo: restaurant.contactEmail || undefined,
     }),
-    sendSms({
-      to: order.customerPhone,
-      body: `BlueCilantro Catering: Order #${order.orderNumber} with ${restaurant.name} ${msg.line} ${trackLink}`,
-    }),
   ]
-  const recipientsOf = ['customer', 'customer']
+  const recipientsOf = ['customer']
 
   // Cancellations also go to the restaurant, so everyone sharing the inbox knows the event is off.
   if (order.status === 'cancelled') {

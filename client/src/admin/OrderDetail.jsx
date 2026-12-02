@@ -222,7 +222,7 @@ export default function OrderDetail() {
             </ul>
             {order.notificationLog.some((n) => !n.ok && n.recipient === 'restaurant') && (
               <p className="mt-3 text-xs text-slate-500">
-                Set the restaurant’s notification email and phone in{' '}
+                Set the restaurant’s notification email in{' '}
                 <Link className="text-brand-600 hover:underline" to={`/admin/restaurants/${order.restaurantId}?tab=settings`}>
                   restaurant settings
                 </Link>
@@ -242,7 +242,7 @@ export default function OrderDetail() {
             {['confirmed', 'completed', 'cancelled'].includes(pending?.to) && (
               <label className="mt-4 flex items-center gap-2 text-slate-700">
                 <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-                Email & SMS the customer
+                Email the customer
               </label>
             )}
           </>

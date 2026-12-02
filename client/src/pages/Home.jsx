@@ -64,7 +64,7 @@ const STEPS = [
   },
   {
     title: 'Get confirmed',
-    text: 'Instant email & SMS confirmation. No payment taken online.',
+    text: 'Instant email confirmation. No payment taken online.',
     icon: 'M5 13l4 4L19 7',
   },
 ]

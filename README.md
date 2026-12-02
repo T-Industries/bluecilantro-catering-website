@@ -1,6 +1,6 @@
 # BlueCilantro Catering Website
 
-Multi-restaurant catering ordering site. Customers browse restaurant cards (Wonder-style), build an order from a menu, and place a catering request. The restaurant admin **and** the customer get an **email + SMS** for every order. No payment is taken online. The restaurant confirms the order and arranges payment.
+Multi-restaurant catering ordering site. Customers browse restaurant cards (Wonder-style), build an order from a menu, and place a catering request. The restaurant admin **and** the customer get an **email** for every order (SMS is not in scope). No payment is taken online. The restaurant confirms the order and arranges payment.
 
 **Restaurants:** Bâton Rouge · Wendel Clark's · The Lion's Den Pub · Our Festive Menu (BlueCilantro)
 
@@ -12,7 +12,7 @@ Multi-restaurant catering ordering site. Customers browse restaurant cards (Wond
 | API | Node + Express 5 (`server/`) |
 | Database | Prisma + PostgreSQL (Docker locally, Neon in production) |
 | Email | SMTP2Go |
-| SMS | Twilio |
+| SMS | Not in scope (Twilio code kept in `server/src/notify/sms.js`, unused) |
 | Pricing rules | `shared/pricing.js`, used by both the site (live totals) and the API (authoritative totals) |
 
 ## Getting started
@@ -30,21 +30,22 @@ Day to day: start Docker Desktop, then `npm run db:up` and `npm run dev`.
 
 Admin panel: http://localhost:5173/admin. Sign in with `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` from `server/.env` (default `admin@bluecilantro.ca` / `ChangeMe123!`). **Change this password right away** under *My Account*.
 
-Without SMTP2Go or Twilio keys, emails and SMS are **printed in the API console** instead of being sent. That's handy for local testing.
+Without an SMTP2Go key, emails are **printed in the API console** instead of being sent. That's handy for local testing.
 
 ## Turning on notifications
 
 1. **Email:** set `SMTP2GO_API_KEY` and a verified `SMTP2GO_SENDER_EMAIL` in `server/.env`.
-2. **SMS:** set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and either `TWILIO_FROM_NUMBER` (E.164, e.g. `+15875551234`) or `TWILIO_MESSAGING_SERVICE_SID`.
-3. **Who gets new-order alerts:** in *Admin → Restaurants → (restaurant) → Settings → Order notifications*, set each restaurant's notification email(s) and mobile number. `OPS_NOTIFY_EMAIL` / `OPS_NOTIFY_PHONE` in `.env` are used when a restaurant has none, and `OPS_NOTIFY_EMAIL` is also copied on every order.
+2. **Who gets new-order alerts:** in *Admin → Restaurants → (restaurant) → Settings → Order notifications*, set each restaurant's notification email(s). `OPS_NOTIFY_EMAIL` in `.env` is used when a restaurant has none, and is also copied on every order.
+
+SMS is not in scope: no text messages are sent, and the `TWILIO_*` / `OPS_NOTIFY_PHONE` settings are unused.
 
 Every send result (success, failure, or "logged") appears on the order page in the admin, with a **Re-send** button.
 
 ## What customers get
 
-- **Order placed:** confirmation email (full itemized order) and SMS with a tracking link.
-- **Admin confirms / completes / cancels:** email and SMS update (the admin can untick "notify customer").
-- `/track`: look up an order by order number + email.
+- **Order placed:** confirmation email (full itemized order) with a tracking link.
+- **Admin confirms / completes / cancels:** email update (the admin can untick "Email the customer"). Cancellations are also emailed to the restaurant.
+- `/track`: look up an order by order number.
 
 ## Admin panel
 
@@ -75,12 +76,12 @@ The site is served as static files and the API runs as one serverless function (
    To copy your current *local* Postgres data instead, use `pg_dump`/`pg_restore`, or re-run `db:migrate-sqlite` from the original `dev.db` backup.
 2. **GitHub.** `git init`, commit, and push to a new GitHub repository (`.gitignore` already excludes `.env`, databases and `node_modules`).
 3. **Vercel.** Add New → Project → import the repo. Framework preset **Other**, root directory = repository root (build settings come from `vercel.json`).
-4. **Environment variables** (Project → Settings → Environment Variables): `DATABASE_URL` (pooled), `DIRECT_URL` (direct), `SESSION_SECRET`, `APP_URL` (e.g. `https://bluecilantro24.ca`), `NODE_ENV=production`, `BUSINESS_TIMEZONE=America/Edmonton`, plus `SMTP2GO_*`, `TWILIO_*` and `OPS_NOTIFY_*` from `server/.env.example`.
+4. **Environment variables** (Project → Settings → Environment Variables): `DATABASE_URL` (pooled), `DIRECT_URL` (direct), `SESSION_SECRET`, `APP_URL` (e.g. `https://bluecilantro24.ca`), `NODE_ENV=production`, `BUSINESS_TIMEZONE=America/Edmonton`, plus `SMTP2GO_*` and `OPS_NOTIFY_EMAIL` from `server/.env.example`.
 5. **Deploy**, then add your domain under Settings → Domains.
 
 Notes:
 - Event dates/times are interpreted in `BUSINESS_TIMEZONE` (Vercel servers run in UTC).
-- Order emails/SMS are sent before the order request returns (serverless functions stop after responding), with an 8-second timeout per provider.
+- Order emails are sent before the order request returns (serverless functions stop after responding), with an 8-second timeout per provider.
 - Login/order rate limits are kept in memory, so on Vercel they apply per function instance.
 
 ## Other hosts (Render, Railway, a VM)

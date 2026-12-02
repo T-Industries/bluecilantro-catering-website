@@ -194,6 +194,9 @@ adminRouter.post(
   h(async (req, res) => {
     const order = await loadOrder(req, res)
     if (!order) return
+    if (['cancelled', 'completed'].includes(order.status)) {
+      return res.status(400).json({ error: `This order is ${order.status}. Reopen it before re-sending notifications.` })
+    }
     const results = await notifyNewOrder(order, order.restaurant)
     res.json({ results })
   }),

@@ -73,6 +73,8 @@ export default function OrderDetail() {
   if (error && !order) return <ErrorBox>{error}</ErrorBox>
   if (!order) return <PageLoader />
   const status = STATUS[order.status]
+  // Cancelled and completed orders are closed: no re-sending the new-order emails until reopened.
+  const closed = ['cancelled', 'completed'].includes(order.status)
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -200,7 +202,12 @@ export default function OrderDetail() {
           <section className="card p-6 text-sm">
             <div className="flex items-center justify-between">
               <h2 className="font-bold">Notifications</h2>
-              <button className="text-xs font-semibold text-brand-600 hover:underline" disabled={busy} onClick={resend}>
+              <button
+                className="text-xs font-semibold text-brand-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+                disabled={busy || closed}
+                title={closed ? `This order is ${order.status}. Reopen it to re-send its notifications.` : 'Re-send the new-order emails'}
+                onClick={resend}
+              >
                 Re-send
               </button>
             </div>

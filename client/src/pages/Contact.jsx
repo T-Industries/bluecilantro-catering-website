@@ -5,8 +5,8 @@ import { EMAIL_ERROR, PHONE_ERROR, isValidEmail, normalizePhone } from '@shared/
 
 export const CONTACT = {
   email: 'catering@bluecilantro.ca',
-  phone: '+1 (587) 322-0786',
-  phoneHref: 'tel:+15873220786',
+  phone: '+1 (587) 348-5325',
+  phoneHref: 'tel:+15873485325',
   city: 'Grande Prairie, Alberta',
   country: 'Canada',
 }

@@ -6,13 +6,15 @@ import { api } from '../lib/api.js'
 import { useAdmin } from './AdminLayout.jsx'
 import ItemEditor from './ItemEditor.jsx'
 
+const formatDate = (d) => new Date(d).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' })
+
 export function RestaurantList() {
   const { user } = useAdmin()
   const [list, setList] = useState(null)
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState(null)
-  const [deleteError, setDeleteError] = useState('')
+  const [actionError, setActionError] = useState('')
 
   useEffect(() => {
     api('/admin/restaurants').then(setList).catch((e) => setError(e.message))
@@ -20,7 +22,19 @@ export function RestaurantList() {
 
   if (error) return <ErrorBox>{error}</ErrorBox>
   if (!list) return <PageLoader />
-  if (user.role !== 'super' && list.length === 1) return <Navigate to={`/admin/restaurants/${list[0].id}`} replace />
+  const current = list.filter((r) => !r.archivedAt)
+  const archived = list.filter((r) => r.archivedAt)
+  if (user.role !== 'super' && current.length === 1) return <Navigate to={`/admin/restaurants/${current[0].id}`} replace />
+
+  const replace = (updated) => setList((l) => l.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)))
+  const restore = async (r) => {
+    setActionError('')
+    try {
+      replace(await api(`/admin/restaurants/${r.id}/restore`, { method: 'POST' }))
+    } catch (e) {
+      setActionError(e.message)
+    }
+  }
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -35,28 +49,17 @@ export function RestaurantList() {
           </button>
         )}
       </div>
-      {deleteError && (
+      {actionError && (
         <div className="mt-6">
-          <ErrorBox>{deleteError}</ErrorBox>
+          <ErrorBox>{actionError}</ErrorBox>
         </div>
       )}
-      {!list.length && <div className="card mt-6 p-10 text-center text-slate-500">No restaurant is linked to your account.</div>}
+      {!current.length && <div className="card mt-6 p-10 text-center text-slate-500">No restaurant is linked to your account.</div>}
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        {list.map((r) => (
+        {current.map((r) => (
           <div key={r.id} className="card flex flex-col p-4 transition hover:shadow-lift">
             <Link to={`/admin/restaurants/${r.id}`} className="flex items-center gap-4">
-              <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-xl bg-white p-2 ring-1 ring-slate-200">
-                {r.logoUrl && <img src={r.logoUrl} alt="" className="max-h-full max-w-full object-contain" />}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-bold">{r.name}</p>
-                <p className="truncate text-sm text-slate-500">/{r.slug}</p>
-                <div className="mt-1 flex flex-wrap gap-2">
-                  {!r.active && <Badge tone="slate">Hidden</Badge>}
-                  {r._count.orders > 0 && <Badge tone="blue">{r._count.orders} new orders</Badge>}
-                  {!r.notifyEmail && !r.notifyPhone && <Badge tone="amber">No notification contact</Badge>}
-                </div>
-              </div>
+              <RestaurantSummary r={r} />
             </Link>
             <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
               <Link to={`/admin/restaurants/${r.id}`} className="btn-outline px-3 py-1.5 text-sm">
@@ -70,7 +73,7 @@ export function RestaurantList() {
                   type="button"
                   className="btn-ghost ml-auto px-3 py-1.5 text-sm text-red-600 hover:bg-red-50"
                   onClick={() => {
-                    setDeleteError('')
+                    setActionError('')
                     setDeleting(r)
                   }}
                 >
@@ -81,11 +84,39 @@ export function RestaurantList() {
           </div>
         ))}
       </div>
+
+      {user.role === 'super' && archived.length > 0 && (
+        <section className="mt-12">
+          <h2 className="text-lg font-bold">Deleted restaurants</h2>
+          <p className="text-sm text-slate-500">
+            Hidden from the website. Their menus, settings and orders are kept. Restore one to put it back on the website.
+          </p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {archived.map((r) => (
+              <div key={r.id} className="card flex flex-col bg-slate-50 p-4">
+                <div className="flex items-center gap-4 opacity-70">
+                  <RestaurantSummary r={r} archived />
+                </div>
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+                  <span className="text-sm text-slate-500">Deleted {formatDate(r.archivedAt)}</span>
+                  <Link to={`/admin/restaurants/${r.id}`} className="btn-ghost ml-auto px-3 py-1.5 text-sm">
+                    View
+                  </Link>
+                  <button type="button" className="btn-primary px-3 py-1.5 text-sm" onClick={() => restore(r)}>
+                    Restore
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <NewRestaurantModal open={creating} onClose={() => setCreating(false)} />
       <ConfirmDialog
         open={Boolean(deleting)}
         title={`Delete “${deleting?.name}”?`}
-        message="This permanently deletes the restaurant and its whole menu. It can't be undone. Restaurants that already have orders can't be deleted — hide them instead."
+        message="It will be removed from the website and moved to Deleted restaurants. Its menu, settings and past orders are kept, and a super admin can restore it at any time."
         confirmLabel="Delete restaurant"
         tone="danger"
         onCancel={() => setDeleting(null)}
@@ -93,14 +124,32 @@ export function RestaurantList() {
           const r = deleting
           setDeleting(null)
           try {
-            await api(`/admin/restaurants/${r.id}`, { method: 'DELETE' })
-            setList((l) => l.filter((x) => x.id !== r.id))
+            replace(await api(`/admin/restaurants/${r.id}`, { method: 'DELETE' }))
           } catch (e) {
-            setDeleteError(e.message)
+            setActionError(e.message)
           }
         }}
       />
     </div>
+  )
+}
+
+function RestaurantSummary({ r, archived }) {
+  return (
+    <>
+      <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-xl bg-white p-2 ring-1 ring-slate-200">
+        {r.logoUrl && <img src={r.logoUrl} alt="" className="max-h-full max-w-full object-contain" />}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-bold">{r.name}</p>
+        <p className="truncate text-sm text-slate-500">/{r.slug}</p>
+        <div className="mt-1 flex flex-wrap gap-2">
+          {archived ? <Badge tone="red">Deleted</Badge> : !r.active && <Badge tone="slate">Hidden</Badge>}
+          {!archived && r._count?.orders > 0 && <Badge tone="blue">{r._count.orders} new orders</Badge>}
+          {!archived && !r.notifyEmail && !r.notifyPhone && <Badge tone="amber">No notification contact</Badge>}
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -153,6 +202,7 @@ function NewRestaurantModal({ open, onClose }) {
 // ---------------------------------------------------------------------------------
 
 export function RestaurantEditor() {
+  const { user } = useAdmin()
   const { id } = useParams()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') || 'menu'
@@ -176,12 +226,40 @@ export function RestaurantEditor() {
         <div className="flex items-center gap-4">
           {restaurant.logoUrl && <img src={restaurant.logoUrl} alt="" className="h-12 w-20 rounded-xl bg-white object-contain p-1 ring-1 ring-slate-200" />}
           <h1 className="text-2xl font-bold">{restaurant.name}</h1>
-          {!restaurant.active && <Badge tone="slate">Hidden</Badge>}
+          {restaurant.archivedAt ? <Badge tone="red">Deleted</Badge> : !restaurant.active && <Badge tone="slate">Hidden</Badge>}
         </div>
         <a href={`/restaurant/${restaurant.slug}`} target="_blank" rel="noreferrer" className="btn-outline">
           View live menu ↗
         </a>
       </div>
+      {restaurant.archivedAt && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <span>
+            This restaurant was deleted on {formatDate(restaurant.archivedAt)}. It is hidden from the website and can't take orders.
+          </span>
+          {user.role === 'super' && (
+            <button
+              type="button"
+              className="btn-primary px-3 py-1.5 text-sm"
+              onClick={async () => {
+                try {
+                  const updated = await api(`/admin/restaurants/${restaurant.id}/restore`, { method: 'POST' })
+                  setRestaurant((r) => ({ ...r, ...updated }))
+                } catch (e) {
+                  setError(e.message)
+                }
+              }}
+            >
+              Restore restaurant
+            </button>
+          )}
+        </div>
+      )}
+      {error && restaurant && (
+        <div className="mt-4">
+          <ErrorBox>{error}</ErrorBox>
+        </div>
+      )}
       <div className="mt-6 flex gap-2 border-b border-slate-200">
         {['menu', 'settings'].map((t) => (
           <button
@@ -194,7 +272,7 @@ export function RestaurantEditor() {
         ))}
       </div>
       <div className="mt-6">
-        {tab === 'menu' ? <MenuEditor restaurant={restaurant} reload={reload} /> : <RestaurantSettings restaurant={restaurant} onSaved={setRestaurant} />}
+        {tab === 'menu' ? <MenuEditor restaurant={restaurant} reload={reload} /> : <RestaurantSettings key={restaurant.archivedAt || "live"} restaurant={restaurant} onSaved={setRestaurant} />}
       </div>
     </div>
   )
@@ -493,8 +571,15 @@ function RestaurantSettings({ restaurant, onSaved }) {
             </div>
           ) : f.type === 'checkbox' ? (
             <label key={f.k} className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={Boolean(form[f.k])} onChange={(e) => setForm({ ...form, [f.k]: e.target.checked })} />
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-brand-600"
+                checked={Boolean(form[f.k])}
+                disabled={f.k === 'active' && Boolean(restaurant.archivedAt)}
+                onChange={(e) => setForm({ ...form, [f.k]: e.target.checked })}
+              />
               {f.label}
+              {f.k === 'active' && restaurant.archivedAt && <span className="font-normal text-slate-500">(restore the restaurant first)</span>}
             </label>
           ) : (
             <div key={f.k} className={f.wide ? 'sm:col-span-2' : ''}>

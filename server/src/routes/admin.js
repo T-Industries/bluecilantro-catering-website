@@ -231,11 +231,19 @@ const restaurantSchema = z.object({
   displayOrder: z.coerce.number().int().optional(),
 })
 
+// Menu and settings access. Archived (soft-deleted) restaurants are only reachable by super admins.
+async function canUseRestaurant(admin, restaurantId) {
+  if (!canAccessRestaurant(admin, restaurantId)) return false
+  if (admin.role === 'super') return true
+  const r = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { archivedAt: true } })
+  return Boolean(r) && !r.archivedAt
+}
+
 adminRouter.get(
   '/restaurants',
   h(async (req, res) => {
     const restaurants = await prisma.restaurant.findMany({
-      where: scope(req.admin),
+      where: { ...scope(req.admin), ...(req.admin.role === 'super' ? {} : { archivedAt: null }) },
       orderBy: { displayOrder: 'asc' },
       include: { _count: { select: { orders: { where: { status: 'new' } } } } },
     })
@@ -257,7 +265,7 @@ adminRouter.post(
 adminRouter.get(
   '/restaurants/:id',
   h(async (req, res) => {
-    if (!canAccessRestaurant(req.admin, req.params.id)) return res.status(404).json({ error: 'Not found' })
+    if (!(await canUseRestaurant(req.admin, req.params.id))) return res.status(404).json({ error: 'Not found' })
     const r = await prisma.restaurant.findUnique({
       where: { id: req.params.id },
       include: {
@@ -272,7 +280,7 @@ adminRouter.get(
 adminRouter.patch(
   '/restaurants/:id',
   h(async (req, res) => {
-    if (!canAccessRestaurant(req.admin, req.params.id)) return res.status(404).json({ error: 'Not found' })
+    if (!(await canUseRestaurant(req.admin, req.params.id))) return res.status(404).json({ error: 'Not found' })
     const data = parse(restaurantSchema, req.body, res)
     if (!data) return
     // Only BlueCilantro admins may change the URL, visibility, or ordering of restaurants.
@@ -281,29 +289,38 @@ adminRouter.patch(
       delete data.active
       delete data.displayOrder
     }
+    // An archived restaurant stays hidden until a super admin restores it.
+    const current = await prisma.restaurant.findUnique({ where: { id: req.params.id }, select: { archivedAt: true } })
+    if (current?.archivedAt) delete data.active
     const r = await prisma.restaurant.update({ where: { id: req.params.id }, data })
     res.json(r)
   }),
 )
 
-// Deletes a restaurant with its menu. Restaurants that have orders can't be deleted,
-// so order history is never lost — hide them instead.
+// "Delete" is a soft delete: the restaurant is archived and hidden from the website,
+// but its menu, settings and orders are kept. Only a super admin can archive or restore.
 adminRouter.delete(
   '/restaurants/:id',
   requireSuper,
   h(async (req, res) => {
-    const r = await prisma.restaurant.findUnique({
-      where: { id: req.params.id },
-      include: { _count: { select: { orders: true } } },
-    })
+    const r = await prisma.restaurant.findUnique({ where: { id: req.params.id } })
     if (!r) return res.status(404).json({ error: 'Not found' })
-    if (r._count.orders > 0) {
-      return res.status(400).json({
-        error: `${r.name} has ${r._count.orders} order${r._count.orders === 1 ? '' : 's'}, so it can't be deleted. Untick "Visible on website" in Settings to hide it instead.`,
-      })
-    }
-    await prisma.restaurant.delete({ where: { id: r.id } })
-    res.status(204).end()
+    const updated = await prisma.restaurant.update({
+      where: { id: r.id },
+      data: { archivedAt: r.archivedAt ?? new Date(), active: false },
+    })
+    res.json(updated)
+  }),
+)
+
+adminRouter.post(
+  '/restaurants/:id/restore',
+  requireSuper,
+  h(async (req, res) => {
+    const r = await prisma.restaurant.findUnique({ where: { id: req.params.id } })
+    if (!r) return res.status(404).json({ error: 'Not found' })
+    const updated = await prisma.restaurant.update({ where: { id: r.id }, data: { archivedAt: null, active: true } })
+    res.json(updated)
   }),
 )
 
@@ -319,7 +336,7 @@ const categorySchema = z.object({
 
 async function categoryFor(req, res, id) {
   const cat = await prisma.menuCategory.findUnique({ where: { id } })
-  if (!cat || !canAccessRestaurant(req.admin, cat.restaurantId)) {
+  if (!cat || !(await canUseRestaurant(req.admin, cat.restaurantId))) {
     res.status(404).json({ error: 'Category not found' })
     return null
   }
@@ -329,7 +346,7 @@ async function categoryFor(req, res, id) {
 adminRouter.post(
   '/restaurants/:id/categories',
   h(async (req, res) => {
-    if (!canAccessRestaurant(req.admin, req.params.id)) return res.status(404).json({ error: 'Not found' })
+    if (!(await canUseRestaurant(req.admin, req.params.id))) return res.status(404).json({ error: 'Not found' })
     const data = parse(categorySchema.required({ name: true }), req.body, res)
     if (!data) return
     const last = await prisma.menuCategory.aggregate({ where: { restaurantId: req.params.id }, _max: { displayOrder: true } })
@@ -427,7 +444,7 @@ adminRouter.post(
 
 async function itemFor(req, res) {
   const item = await prisma.menuItem.findUnique({ where: { id: req.params.id }, include: { category: true } })
-  if (!item || !canAccessRestaurant(req.admin, item.category.restaurantId)) {
+  if (!item || !(await canUseRestaurant(req.admin, item.category.restaurantId))) {
     res.status(404).json({ error: 'Item not found' })
     return null
   }

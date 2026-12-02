@@ -38,6 +38,7 @@ model Restaurant {
   pricingNote     String?  @map("pricing_note") // shown at checkout, e.g. staffing/gratuity rules
   terms           String?  // conditions of catering (multi-line)
   active          Boolean  @default(true)
+  archivedAt      DateTime? @map("archived_at") // set when "deleted" (soft delete); only a super admin can restore
   displayOrder    Int      @default(0) @map("display_order")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")

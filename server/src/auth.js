@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose'
+import { isGroupAdmin, isSuper } from '../../shared/roles.js'
 import { prisma } from './db.js'
 
 const COOKIE = 'bc_admin'
@@ -49,11 +50,17 @@ export async function requireAdmin(req, res, next) {
 }
 
 export function requireSuper(req, res, next) {
-  if (req.admin?.role !== 'super') return res.status(403).json({ error: 'Only BlueCilantro admins can do this' })
+  if (!isSuper(req.admin)) return res.status(403).json({ error: 'Only a super admin can do this' })
+  next()
+}
+
+// Super admins and BlueCilantro admins.
+export function requireGroupAdmin(req, res, next) {
+  if (!isGroupAdmin(req.admin)) return res.status(403).json({ error: 'Only BlueCilantro admins can do this' })
   next()
 }
 
 // Restaurant admins may only touch their own restaurant.
 export function canAccessRestaurant(admin, restaurantId) {
-  return admin.role === 'super' || admin.restaurantId === restaurantId
+  return isGroupAdmin(admin) || admin.restaurantId === restaurantId
 }

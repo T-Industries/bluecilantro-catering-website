@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Badge, CloseButton, ConfirmDialog, ErrorBox, Modal, PageLoader } from '../components/ui.jsx'
 import { api } from '../lib/api.js'
+import { ROLE_LABELS } from '@shared/roles.js'
 import { useAdmin } from './AdminLayout.jsx'
 
 const blank = { email: '', name: '', password: '', role: 'restaurant', restaurantId: '', active: true }
@@ -26,7 +27,7 @@ export default function Users() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Admin users</h1>
-          <p className="text-sm text-slate-500">Restaurant admins only see and manage their own restaurant’s orders and menu.</p>
+          <p className="text-sm text-slate-500">Super admins can do everything. BlueCilantro admins manage all orders and menus but not users, deleted restaurants or a restaurant’s web address and visibility. Restaurant admins only see their own restaurant.</p>
         </div>
         <button className="btn-primary" onClick={() => setEditing({ ...blank })}>
           + Add user
@@ -46,7 +47,7 @@ export default function Users() {
               </p>
               <p className="text-sm text-slate-500">{u.email}</p>
             </div>
-            <Badge tone={u.role === 'super' ? 'blue' : 'green'}>{u.role === 'super' ? 'BlueCilantro admin' : u.restaurant?.name || 'Restaurant admin'}</Badge>
+            <Badge tone={u.role === 'super' ? 'red' : u.role === 'bluecilantro' ? 'blue' : 'green'}>{u.role === 'restaurant' ? u.restaurant?.name || ROLE_LABELS.restaurant : ROLE_LABELS[u.role]}</Badge>
             {!u.active && <Badge tone="slate">Inactive</Badge>}
             <button className="btn-outline px-3 py-1.5 text-sm" onClick={() => setEditing({ ...blank, ...u, password: '', restaurantId: u.restaurantId || '' })}>
               Edit
@@ -138,8 +139,9 @@ function UserModal({ state, restaurants, onClose, onSave }) {
         <input type="password" minLength={8} required={isNew} className="input" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <label className="label mt-4">Role</label>
         <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-          <option value="restaurant">Restaurant admin</option>
-          <option value="super">BlueCilantro admin (all restaurants)</option>
+          <option value="restaurant">Restaurant admin (one restaurant)</option>
+          <option value="bluecilantro">BlueCilantro admin (all restaurants, no user management)</option>
+          <option value="super">Super admin (everything)</option>
         </select>
         {form.role === 'restaurant' && (
           <>

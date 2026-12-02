@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { PageLoader } from '../components/ui.jsx'
 import { api } from '../lib/api.js'
+import { ROLE_LABELS, isGroupAdmin, isSuper } from '@shared/roles.js'
 
 const AdminContext = createContext(null)
 export const useAdmin = () => useContext(AdminContext)
@@ -42,9 +43,9 @@ export default function AdminLayout() {
         Orders
       </NavLink>
       <NavLink to="/admin/restaurants" className={navClass}>
-        {user.role === 'super' ? 'Restaurants & Menus' : 'Menu & Settings'}
+        {isGroupAdmin(user) ? 'Restaurants & Menus' : 'Menu & Settings'}
       </NavLink>
-      {user.role === 'super' && (
+      {isSuper(user) && (
         <NavLink to="/admin/users" className={navClass}>
           Admin Users
         </NavLink>
@@ -65,7 +66,7 @@ export default function AdminLayout() {
         {nav}
         <div className="mt-auto border-t border-white/10 pt-4 text-sm text-brand-100">
           <p className="truncate font-semibold text-white">{user.name || user.email}</p>
-          <p className="truncate text-xs">{user.role === 'super' ? 'BlueCilantro admin' : 'Restaurant admin'}</p>
+          <p className="truncate text-xs">{ROLE_LABELS[user.role] || 'Admin'}</p>
           <button
             className="mt-3 text-xs font-semibold text-brand-100 underline-offset-2 hover:text-white hover:underline"
             onClick={async () => {

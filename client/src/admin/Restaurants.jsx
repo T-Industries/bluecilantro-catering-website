@@ -3,6 +3,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { displayPrice, formatMoney, priceSuffix } from '@shared/pricing.js'
 import { Badge, ConfirmDialog, ErrorBox, Modal, PageLoader, CloseButton } from '../components/ui.jsx'
 import { api } from '../lib/api.js'
+import { isGroupAdmin, isSuper } from '@shared/roles.js'
 import { useAdmin } from './AdminLayout.jsx'
 import ItemEditor from './ItemEditor.jsx'
 
@@ -24,7 +25,7 @@ export function RestaurantList() {
   if (!list) return <PageLoader />
   const current = list.filter((r) => !r.archivedAt)
   const archived = list.filter((r) => r.archivedAt)
-  if (user.role !== 'super' && current.length === 1) return <Navigate to={`/admin/restaurants/${current[0].id}`} replace />
+  if (!isGroupAdmin(user) && current.length === 1) return <Navigate to={`/admin/restaurants/${current[0].id}`} replace />
 
   const replace = (updated) => setList((l) => l.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)))
   const restore = async (r) => {
@@ -43,7 +44,7 @@ export function RestaurantList() {
           <h1 className="text-2xl font-bold">Restaurants & Menus</h1>
           <p className="text-sm text-slate-500">Edit menus, prices, notification contacts and catering rules.</p>
         </div>
-        {user.role === 'super' && (
+        {isGroupAdmin(user) && (
           <button className="btn-primary" onClick={() => setCreating(true)}>
             + New restaurant
           </button>
@@ -68,7 +69,7 @@ export function RestaurantList() {
               <Link to={`/admin/restaurants/${r.id}?tab=settings`} className="btn-outline px-3 py-1.5 text-sm">
                 Edit details
               </Link>
-              {user.role === 'super' && (
+              {isSuper(user) && (
                 <button
                   type="button"
                   className="btn-ghost ml-auto px-3 py-1.5 text-sm text-red-600 hover:bg-red-50"
@@ -85,7 +86,7 @@ export function RestaurantList() {
         ))}
       </div>
 
-      {user.role === 'super' && archived.length > 0 && (
+      {isSuper(user) && archived.length > 0 && (
         <section className="mt-12">
           <h2 className="text-lg font-bold">Deleted restaurants</h2>
           <p className="text-sm text-slate-500">
@@ -237,7 +238,7 @@ export function RestaurantEditor() {
           <span>
             This restaurant was deleted on {formatDate(restaurant.archivedAt)}. It is hidden from the website and can't take orders.
           </span>
-          {user.role === 'super' && (
+          {isSuper(user) && (
             <button
               type="button"
               className="btn-primary px-3 py-1.5 text-sm"
@@ -535,7 +536,7 @@ function RestaurantSettings({ restaurant, onSaved }) {
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const fields = SETTINGS_FIELDS.filter((f) => !f.superOnly || user.role === 'super')
+  const fields = SETTINGS_FIELDS.filter((f) => !f.superOnly || isSuper(user))
 
   const submit = async (e) => {
     e.preventDefault()

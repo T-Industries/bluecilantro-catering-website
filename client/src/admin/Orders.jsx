@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { formatMoney } from '@shared/pricing.js'
 import { Badge, ErrorBox, Spinner } from '../components/ui.jsx'
 import { api } from '../lib/api.js'
+import { isGroupAdmin } from '@shared/roles.js'
 import { STATUS } from '../pages/OrderStatus.jsx'
 import { useAdmin } from './AdminLayout.jsx'
 
@@ -22,7 +23,7 @@ export default function Orders() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (user.role === 'super') api('/admin/restaurants').then(setRestaurants).catch(() => {})
+    if (isGroupAdmin(user)) api('/admin/restaurants').then(setRestaurants).catch(() => {})
   }, [user.role])
 
   useEffect(() => {
@@ -71,7 +72,7 @@ export default function Orders() {
             <span className="ml-1.5 opacity-70">{data ? (t === 'all' ? total : data.counts[t] || 0) : ''}</span>
           </button>
         ))}
-        {user.role === 'super' && (
+        {isGroupAdmin(user) && (
           <select className="input ml-auto w-auto" value={restaurantId} onChange={(e) => update({ restaurant: e.target.value })} aria-label="Filter by restaurant">
             <option value="">All restaurants</option>
             {restaurants.map((r) => (
@@ -99,7 +100,7 @@ export default function Orders() {
                   <th className="px-4 py-3">Order</th>
                   <th className="px-4 py-3">Event</th>
                   <th className="px-4 py-3">Customer</th>
-                  {user.role === 'super' && <th className="px-4 py-3">Restaurant</th>}
+                  {isGroupAdmin(user) && <th className="px-4 py-3">Restaurant</th>}
                   <th className="px-4 py-3">Guests</th>
                   <th className="px-4 py-3 text-right">Total</th>
                   <th className="px-4 py-3">Status</th>
@@ -119,7 +120,7 @@ export default function Orders() {
                       <p className="font-medium">{o.customerName}</p>
                       <p className="text-xs text-slate-500">{o.customerPhone}</p>
                     </td>
-                    {user.role === 'super' && <td className="px-4 py-3">{o.restaurant.name}</td>}
+                    {isGroupAdmin(user) && <td className="px-4 py-3">{o.restaurant.name}</td>}
                     <td className="px-4 py-3">{o.guestCount}</td>
                     <td className="px-4 py-3 text-right font-semibold">
                       {formatMoney(o.total)}

@@ -1,7 +1,8 @@
 import bcrypt from 'bcryptjs'
 import { Router } from 'express'
 import { z } from 'zod'
-import { canAccessRestaurant, clearSession, publicUser, requireAdmin, requireSuper, setSession } from '../auth.js'
+import { canAccessRestaurant, clearSession, publicUser, requireAdmin, requireGroupAdmin, requireSuper, setSession } from '../auth.js'
+import { ROLES, isGroupAdmin, isSuper } from '../../../shared/roles.js'
 import { prisma, serializeItem, serializeOrder } from '../db.js'
 import { notifyNewOrder, notifyStatusChange } from '../notify/index.js'
 import { EMAIL_ERROR, PHONE_ERROR, isValidEmail, normalizePhone } from '../../../shared/validation.js'
@@ -103,7 +104,7 @@ adminRouter.post(
 )
 
 // Restaurants the current admin may manage.
-const scope = (admin) => (admin.role === 'super' ? {} : { id: admin.restaurantId ?? '__none__' })
+const scope = (admin) => (isGroupAdmin(admin) ? {} : { id: admin.restaurantId ?? '__none__' })
 
 // --- Orders ------------------------------------------------------------------
 
@@ -237,7 +238,7 @@ const restaurantSchema = z.object({
 // Menu and settings access. Archived (soft-deleted) restaurants are only reachable by super admins.
 async function canUseRestaurant(admin, restaurantId) {
   if (!canAccessRestaurant(admin, restaurantId)) return false
-  if (admin.role === 'super') return true
+  if (isSuper(admin)) return true
   const r = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { archivedAt: true } })
   return Boolean(r) && !r.archivedAt
 }
@@ -246,7 +247,7 @@ adminRouter.get(
   '/restaurants',
   h(async (req, res) => {
     const restaurants = await prisma.restaurant.findMany({
-      where: { ...scope(req.admin), ...(req.admin.role === 'super' ? {} : { archivedAt: null }) },
+      where: { ...scope(req.admin), ...(isSuper(req.admin) ? {} : { archivedAt: null }) },
       orderBy: { displayOrder: 'asc' },
       include: { _count: { select: { orders: { where: { status: 'new' } } } } },
     })
@@ -256,10 +257,15 @@ adminRouter.get(
 
 adminRouter.post(
   '/restaurants',
-  requireSuper,
+  requireGroupAdmin,
   h(async (req, res) => {
     const data = parse(restaurantSchema.required({ slug: true, name: true }), req.body, res)
     if (!data) return
+    // BlueCilantro admins can create restaurants, but only a super admin can make them visible or reorder them.
+    if (!isSuper(req.admin)) {
+      data.active = false
+      delete data.displayOrder
+    }
     const r = await prisma.restaurant.create({ data })
     res.status(201).json(r)
   }),
@@ -286,8 +292,8 @@ adminRouter.patch(
     if (!(await canUseRestaurant(req.admin, req.params.id))) return res.status(404).json({ error: 'Not found' })
     const data = parse(restaurantSchema, req.body, res)
     if (!data) return
-    // Only BlueCilantro admins may change the URL, visibility, or ordering of restaurants.
-    if (req.admin.role !== 'super') {
+    // Only super admins may change the URL, visibility, or ordering of restaurants.
+    if (!isSuper(req.admin)) {
       delete data.slug
       delete data.active
       delete data.displayOrder
@@ -482,13 +488,13 @@ adminRouter.delete(
   }),
 )
 
-// --- Admin users (BlueCilantro admins only) ----------------------------------------
+// --- Admin users (super admins only) ----------------------------------------
 
 const userSchema = z.object({
   email: z.string().trim().email().optional(),
   name: z.string().max(120).nullable().optional(),
   password: z.string().min(8).optional(),
-  role: z.enum(['super', 'restaurant']).optional(),
+  role: z.enum(ROLES).optional(),
   restaurantId: z.string().nullable().optional(),
   active: z.boolean().optional(),
 })
@@ -517,7 +523,7 @@ adminRouter.post(
       data: {
         ...rest,
         email: rest.email.toLowerCase(),
-        restaurantId: rest.role === 'super' ? null : rest.restaurantId,
+        restaurantId: rest.role === 'restaurant' ? rest.restaurantId : null,
         passwordHash: await bcrypt.hash(password, 10),
       },
     })
@@ -525,18 +531,29 @@ adminRouter.post(
   }),
 )
 
+// True when this user is the only active super admin left.
+async function isLastSuperAdmin(userId) {
+  const user = await prisma.adminUser.findUnique({ where: { id: userId }, select: { role: true, active: true } })
+  if (!user || user.role !== 'super' || !user.active) return false
+  const others = await prisma.adminUser.count({ where: { role: 'super', active: true, id: { not: userId } } })
+  return others === 0
+}
+
 adminRouter.patch(
   '/users/:id',
   requireSuper,
   h(async (req, res) => {
     const data = parse(userSchema, req.body, res)
     if (!data) return
-    if (req.params.id === req.admin.id && (data.active === false || data.role === 'restaurant')) {
+    if (req.params.id === req.admin.id && (data.active === false || (data.role && data.role !== 'super'))) {
       return res.status(400).json({ error: "You can't deactivate or demote yourself" })
+    }
+    if ((data.active === false || (data.role && data.role !== 'super')) && (await isLastSuperAdmin(req.params.id))) {
+      return res.status(400).json({ error: 'There must always be at least one active super admin' })
     }
     const { password, ...rest } = data
     if (rest.email) rest.email = rest.email.toLowerCase()
-    if (rest.role === 'super') rest.restaurantId = null
+    if (rest.role && rest.role !== 'restaurant') rest.restaurantId = null
     const user = await prisma.adminUser.update({
       where: { id: req.params.id },
       data: { ...rest, ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}) },
@@ -550,6 +567,9 @@ adminRouter.delete(
   requireSuper,
   h(async (req, res) => {
     if (req.params.id === req.admin.id) return res.status(400).json({ error: "You can't delete yourself" })
+    if (await isLastSuperAdmin(req.params.id)) {
+      return res.status(400).json({ error: 'There must always be at least one active super admin' })
+    }
     await prisma.adminUser.delete({ where: { id: req.params.id } })
     res.json({ ok: true })
   }),
